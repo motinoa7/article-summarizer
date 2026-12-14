@@ -81,7 +81,8 @@ browser can download after a build and fails on anything that belongs on the ser
 
 - **Server-side request forgery.** The route never calls loopback, private, link-local (cloud
   metadata) or other reserved ranges, in IPv4 or IPv6, including internal IPv4 addresses written as
-  IPv6. A redirect target is checked like the original link. 34 of the tests cover this.
+  IPv6. A redirect target is checked like the original link. The guard has its own test file,
+  [`tests/net-guard.test.ts`](tests/net-guard.test.ts).
 - **Prompt injection.** The article arrives inside `<article>` tags with an instruction, placed
   before it, never to follow anything inside. The summary is rendered as text, never as HTML.
 - **Spend.** The cache and the daily cap bound what a stranger can cost. The cap is global, not
@@ -187,7 +188,7 @@ npm run dev
 ```
 
 ```bash
-npm run verify               # type check, 72 unit tests, production build, client bundle scan
+npm run verify               # type check, unit tests, production build, client bundle scan
 node scripts/smoke.mjs https://article-summarizer-zeta-nine.vercel.app
 ```
 
