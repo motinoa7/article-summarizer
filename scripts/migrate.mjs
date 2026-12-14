@@ -1,7 +1,7 @@
 // Applies every SQL file in supabase/migrations once, in name order, then
 // proves the table is closed to the public API.
 //
-//   node --env-file=.env.local scripts/migrate.mjs
+//   npm run db:migrate
 //
 // The connection string comes from the environment (`vercel env pull` writes
 // it); it is never printed and never committed.
@@ -19,7 +19,8 @@ if (!connection) {
 const directory = path.join(import.meta.dirname, "..", "supabase", "migrations");
 const files = (await readdir(directory)).filter((name) => name.endsWith(".sql")).sort();
 
-const sql = postgres(connection, { ssl: "require", max: 1, onnotice: () => {} });
+// prepare: false keeps this working through a transaction-mode pooler too.
+const sql = postgres(connection, { ssl: "require", max: 1, prepare: false, onnotice: () => {} });
 
 try {
   // The bookkeeping table lives in a schema the public API does not expose.
@@ -51,16 +52,22 @@ try {
         where p.schemaname = 'public' and p.tablename = 'summaries') as policies,
       has_table_privilege('anon', 'public.summaries', 'select') as anon_select,
       has_table_privilege('anon', 'public.summaries', 'insert') as anon_insert,
+      has_table_privilege('service_role', 'public.summaries', 'select') as server_select,
+      has_table_privilege('service_role', 'public.summaries', 'insert') as server_insert,
+      has_table_privilege('service_role', 'public.summaries', 'delete') as server_delete,
       (select count(*)::int from public.summaries) as rows
     from pg_class c
     where c.oid = 'public.summaries'::regclass`;
 
   console.log(
     `proof  rls=${state.rls} policies=${state.policies} anon_select=${state.anon_select} ` +
-      `anon_insert=${state.anon_insert} rows=${state.rows}`,
+      `anon_insert=${state.anon_insert} server_select=${state.server_select} ` +
+      `server_insert=${state.server_insert} server_delete=${state.server_delete} rows=${state.rows}`,
   );
-  if (!state.rls || state.policies !== 0 || state.anon_select || state.anon_insert) {
-    console.error("The table is not closed to the public API as intended.");
+  const closed = state.rls && state.policies === 0 && !state.anon_select && !state.anon_insert;
+  const serverExact = state.server_select && state.server_insert && !state.server_delete;
+  if (!closed || !serverExact) {
+    console.error("The table's access is not what the migration intends.");
     process.exitCode = 1;
   }
 } finally {

@@ -16,6 +16,9 @@ create index if not exists summaries_created_at_idx
 
 -- Closed to the public API: Row Level Security is on and there are no
 -- policies, so the public (anon) key can neither read nor write this table.
--- Only the server-side key, which never leaves the server, gets through.
+-- Only the server-side key, which never leaves the server, gets through,
+-- and it gets exactly what the app does: read and insert. Nothing in the app
+-- updates or deletes a row, so its key cannot either.
 alter table public.summaries enable row level security;
-revoke all on table public.summaries from anon, authenticated;
+revoke all on table public.summaries from anon, authenticated, service_role;
+grant select, insert on table public.summaries to service_role;

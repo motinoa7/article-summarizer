@@ -1,4 +1,5 @@
 import { db, SUMMARY_COLUMNS, type SummaryRow } from "@/lib/db";
+import { describeError, log } from "@/lib/log";
 import SummarizeForm from "./SummarizeForm";
 
 // Always read the table at request time: a refresh shows what is saved now.
@@ -28,13 +29,7 @@ async function loadSummaries(): Promise<{ rows: SummaryRow[]; failed: boolean }>
     if (error) throw error;
     return { rows: data ?? [], failed: false };
   } catch (error) {
-    console.error(
-      JSON.stringify({
-        level: "error",
-        event: "list_failed",
-        message: error instanceof Error ? error.message : String(error),
-      }),
-    );
+    log("error", "list_failed", { message: describeError(error) });
     return { rows: [], failed: true };
   }
 }

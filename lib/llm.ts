@@ -11,7 +11,8 @@ import { getVercelOidcToken } from "@vercel/oidc";
 export const MODEL = process.env.SUMMARY_MODEL ?? "google/gemini-2.5-flash-lite";
 
 const GATEWAY_URL = "https://ai-gateway.vercel.sh/v1/chat/completions";
-const TIMEOUT_MS = 20_000;
+// The page fetch gets 10 s and this gets 15 s, so both fit inside the function's 30 s.
+const TIMEOUT_MS = 15_000;
 const MAX_OUTPUT_TOKENS = 400;
 
 /**
