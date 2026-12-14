@@ -3,6 +3,7 @@ import { db, SUMMARY_COLUMNS, type SummaryRow } from "@/lib/db";
 import { dominantScript, extractArticle, MAX_MODEL_CHARS, MIN_TEXT_CHARS } from "@/lib/extract";
 import { fetchArticle } from "@/lib/fetch-article";
 import { MODEL, ProviderError, summarize } from "@/lib/llm";
+import { assertNotObviouslyInternal } from "@/lib/net-guard";
 import { normalizeUrl, UserError } from "@/lib/url";
 
 export const runtime = "nodejs";
@@ -31,6 +32,8 @@ export async function POST(request: Request) {
         : "";
     const url = normalizeUrl(pasted);
     host = url.hostname;
+    // Refuse an obviously internal target before the database is even asked.
+    assertNotObviouslyInternal(url.hostname);
     const supabase = db();
 
     // 1. The same link again is answered from the table: no fetch, no model call.

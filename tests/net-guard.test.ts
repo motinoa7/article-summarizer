@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("node:dns/promises", () => ({ lookup: vi.fn() }));
 
 import { lookup } from "node:dns/promises";
-import { assertPublicHost, isPublicAddress } from "../lib/net-guard";
+import { assertNotObviouslyInternal, assertPublicHost, isPublicAddress } from "../lib/net-guard";
 
 const lookupMock = vi.mocked(lookup) as unknown as ReturnType<typeof vi.fn>;
 
@@ -42,6 +42,21 @@ describe("isPublicAddress", () => {
     "not-an-ip",
   ])("refuses %s", (ip) => {
     expect(isPublicAddress(ip)).toBe(false);
+  });
+});
+
+describe("assertNotObviouslyInternal", () => {
+  it("refuses literal internal addresses and local names with no lookup", () => {
+    for (const host of ["169.254.169.254", "127.0.0.1", "[::1]", "[::ffff:10.0.0.1]", "db.internal"]) {
+      expect(() => assertNotObviouslyInternal(host)).toThrowError(
+        expect.objectContaining({ code: "private_host", status: 400 }),
+      );
+    }
+  });
+
+  it("lets public addresses and ordinary names through", () => {
+    expect(() => assertNotObviouslyInternal("8.8.8.8")).not.toThrow();
+    expect(() => assertNotObviouslyInternal("example.com")).not.toThrow();
   });
 });
 

@@ -82,16 +82,22 @@ export function isPublicAddress(ip: string): boolean {
 
 const LOCAL_NAME = /(^|\.)(localhost|local|internal|intranet|lan|home|corp)$/i;
 
+const refused = () => new UserError("private_host", "That address is not reachable from here.");
+
+/**
+ * The part of the check that needs no network: a literal internal address or
+ * a local name. Cheap enough to run before anything else touches the request.
+ */
+export function assertNotObviouslyInternal(hostname: string): void {
+  const host = hostname.replace(/^\[|\]$/g, "");
+  if (isIP(host) ? !isPublicAddress(host) : LOCAL_NAME.test(host)) throw refused();
+}
+
 /** Throws unless every address the host resolves to is public. */
 export async function assertPublicHost(hostname: string): Promise<void> {
+  assertNotObviouslyInternal(hostname);
   const host = hostname.replace(/^\[|\]$/g, "");
-  const refused = new UserError("private_host", "That address is not reachable from here.");
-
-  if (isIP(host)) {
-    if (!isPublicAddress(host)) throw refused;
-    return;
-  }
-  if (LOCAL_NAME.test(host)) throw refused;
+  if (isIP(host)) return;
 
   let addresses: { address: string }[];
   try {
@@ -100,6 +106,6 @@ export async function assertPublicHost(hostname: string): Promise<void> {
     throw new UserError("dns", "That site could not be found.", 502);
   }
   if (addresses.length === 0 || addresses.some((a) => !isPublicAddress(a.address))) {
-    throw refused;
+    throw refused();
   }
 }
