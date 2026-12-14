@@ -1,0 +1,34 @@
+{
+  "name": "article-summarizer",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "db:migrate": "node scripts/migrate.mjs",
+    "check:bundle": "node scripts/check-client-bundle.mjs",
+    "verify": "npm run typecheck && npm test && npm run build && npm run check:bundle"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
+    "@vercel/oidc": "^6.0.0",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "^0.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "postgres": "^3.4.5",
+    "typescript": "5.9.3",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
