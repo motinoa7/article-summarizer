@@ -5,7 +5,7 @@ import { fetchArticle } from "@/lib/fetch-article";
 import { MODEL, ProviderError, summarize } from "@/lib/llm";
 import { describeError, log } from "@/lib/log";
 import { assertNotObviouslyInternal } from "@/lib/net-guard";
-import { normalizeUrl, UserError } from "@/lib/url";
+import { normalizeUrl, sameSite, UserError } from "@/lib/url";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -62,6 +62,23 @@ export async function POST(request: Request) {
     // 4. Fetch the page: bounded, and address-checked on every hop.
     const page = await fetchArticle(url);
 
+    //    A link that only redirected inside its own site (http to https, the
+    //    bare domain to www) is the same article under its real address, so
+    //    that address is the one looked up and saved: two spellings, one row.
+    const address = sameSite(url, page.finalUrl) ? page.finalUrl.href : url.href;
+    if (address !== url.href) {
+      const landed = await supabase
+        .from("summaries")
+        .select(SUMMARY_COLUMNS)
+        .eq("url", address)
+        .maybeSingle<SummaryRow>();
+      if (landed.error) throw landed.error;
+      if (landed.data) {
+        log("info", "cache_hit", { requestId, host, ms: Date.now() - started, redirected: true });
+        return NextResponse.json({ summary: landed.data, cached: true });
+      }
+    }
+
     // 5. Extract its text.
     const article = extractArticle(page.html);
     if (article.text.length < MIN_TEXT_CHARS) {
@@ -82,7 +99,7 @@ export async function POST(request: Request) {
     // 7. Save. The unique index on url settles a race between two identical requests.
     const inserted = await supabase
       .from("summaries")
-      .insert({ url: url.href, title: article.title || null, summary: result.summary, model: MODEL })
+      .insert({ url: address, title: article.title || null, summary: result.summary, model: MODEL })
       .select(SUMMARY_COLUMNS)
       .single<SummaryRow>();
 
@@ -91,7 +108,7 @@ export async function POST(request: Request) {
         const winner = await supabase
           .from("summaries")
           .select(SUMMARY_COLUMNS)
-          .eq("url", url.href)
+          .eq("url", address)
           .single<SummaryRow>();
         if (winner.error) throw winner.error;
         log("info", "cache_hit", { requestId, host, ms: Date.now() - started, raced: true });

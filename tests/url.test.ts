@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeUrl, UserError } from "../lib/url";
+import { sameSite, normalizeUrl, UserError } from "../lib/url";
 
 function codeOf(input: string): string {
   try {
@@ -47,5 +47,21 @@ describe("normalizeUrl", () => {
       expect(error).toBeInstanceOf(UserError);
       expect((error as UserError).status).toBe(400);
     }
+  });
+});
+
+describe("sameSite", () => {
+  const u = (s: string) => new URL(s);
+
+  it("treats http and https, and the bare domain and www, as one site", () => {
+    expect(sameSite(u("http://example.com/a"), u("https://example.com/a"))).toBe(true);
+    expect(sameSite(u("https://example.com/a"), u("https://www.example.com/a/"))).toBe(true);
+    expect(sameSite(u("https://WWW.Example.com/a"), u("https://example.com/b"))).toBe(true);
+  });
+
+  it("does not follow a redirect to another site or another subdomain", () => {
+    expect(sameSite(u("https://short.link/x"), u("https://example.com/article"))).toBe(false);
+    expect(sameSite(u("https://news.example.com/a"), u("https://consent.example.com/?next=a"))).toBe(false);
+    expect(sameSite(u("https://example.com/a"), u("https://example.com.evil.test/a"))).toBe(false);
   });
 });

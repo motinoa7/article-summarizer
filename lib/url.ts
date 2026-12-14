@@ -54,3 +54,13 @@ export function normalizeUrl(input: string): URL {
   }
   return url;
 }
+
+/**
+ * True when two addresses belong to one site, give or take a leading "www.".
+ * A redirect inside a site (http to https, the bare domain to www, a trailing
+ * slash) leads to the same article; a redirect to another site may not.
+ */
+export function sameSite(a: URL, b: URL): boolean {
+  const bare = (url: URL) => url.hostname.replace(/^www\./, "");
+  return bare(a) === bare(b);
+}

@@ -60,6 +60,13 @@ report(
   `status ${second.status}, cached ${second.body.cached}`,
 );
 
+const viaRedirect = await post(ARTICLE.replace("https://", "http://"));
+report(
+  viaRedirect.status === 200 && viaRedirect.body.cached === true && viaRedirect.body.summary?.id === first.body.summary?.id,
+  "another spelling that redirects to it shares the same row",
+  `status ${viaRedirect.status}, cached ${viaRedirect.body.cached}`,
+);
+
 const after = await (await fetch(`${base}/`)).text();
 report(after.includes("en.wikipedia.org"), "the saved summary is listed after a reload");
 

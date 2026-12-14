@@ -54,7 +54,9 @@ Steps 1 to 7 carry the same numbers in the comments of
    is answered from Postgres: no fetch, no model call.
 3. **Spend guard.** New summaries are capped per rolling 24 hours (`DAILY_LIMIT`, default 150).
 4. **Fetch.** Ten seconds for the whole fetch, at most 2 MB, HTML or plain text only. Redirects are
-   followed by hand, and every hop is resolved and checked against internal address ranges.
+   followed by hand, and every hop is resolved and checked against internal address ranges. A link
+   that only redirected inside its own site (http to https, the bare domain to www) is saved under
+   the address it landed on, so two spellings of one article share one row.
 5. **Extract.** A pure function turns HTML into text and prefers `<article>` over `<main>` over
    `<body>`. At most 12,000 characters go to the model, which bounds the cost of one call.
 6. **Summarize.** One call to the gateway. The page text is framed as untrusted data.
