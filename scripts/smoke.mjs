@@ -35,6 +35,10 @@ report(
   "the page carries no key-shaped string",
 );
 
+const health = await fetch(`${base}/api/health`);
+const healthBody = await health.json().catch(() => ({}));
+report(health.status === 200 && healthBody.ok === true, "the function reaches the database", `status ${health.status}, ${healthBody.summaries} rows`);
+
 const internal = await post("http://169.254.169.254/latest/meta-data/");
 report(internal.status === 400 && internal.body.code === "private_host", "an internal address is refused", `${internal.status} ${internal.body.code}`);
 

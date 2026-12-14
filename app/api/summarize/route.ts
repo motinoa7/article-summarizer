@@ -3,6 +3,7 @@ import { db, SUMMARY_COLUMNS, type SummaryRow } from "@/lib/db";
 import { dominantScript, extractArticle, MAX_MODEL_CHARS, MIN_TEXT_CHARS } from "@/lib/extract";
 import { fetchArticle } from "@/lib/fetch-article";
 import { MODEL, ProviderError, summarize } from "@/lib/llm";
+import { describeError, log } from "@/lib/log";
 import { assertNotObviouslyInternal } from "@/lib/net-guard";
 import { normalizeUrl, UserError } from "@/lib/url";
 
@@ -11,13 +12,6 @@ export const maxDuration = 30;
 
 // A public page that spends money on every new link needs a ceiling.
 const DAILY_LIMIT = Number(process.env.DAILY_LIMIT ?? 150);
-
-type LogLevel = "info" | "warn" | "error";
-
-/** One JSON line per event, so the runtime logs can be searched by field. */
-function log(level: LogLevel, event: string, fields: Record<string, unknown>) {
-  console[level === "info" ? "log" : level](JSON.stringify({ level, event, ...fields }));
-}
 
 export async function POST(request: Request) {
   const requestId = crypto.randomUUID().slice(0, 8);
@@ -30,13 +24,15 @@ export async function POST(request: Request) {
       body && typeof body === "object" && typeof (body as { url?: unknown }).url === "string"
         ? (body as { url: string }).url
         : "";
+    // 1. Validate: one canonical URL, and no obviously internal target,
+    //    before anything else runs.
     const url = normalizeUrl(pasted);
     host = url.hostname;
-    // Refuse an obviously internal target before the database is even asked.
     assertNotObviouslyInternal(url.hostname);
     const supabase = db();
 
-    // 1. The same link again is answered from the table: no fetch, no model call.
+    // 2. Cache lookup: the same link again is answered from the table.
+    //    No fetch, no model call.
     const existing = await supabase
       .from("summaries")
       .select(SUMMARY_COLUMNS)
@@ -48,7 +44,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ summary: existing.data, cached: true });
     }
 
-    // 2. Spend guard: a ceiling on new summaries per rolling 24 hours.
+    // 3. Spend guard: a ceiling on new summaries per rolling 24 hours.
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     const recent = await supabase
       .from("summaries")
@@ -63,8 +59,10 @@ export async function POST(request: Request) {
       );
     }
 
-    // 3. Fetch the page (bounded and address-checked) and pull out its text.
+    // 4. Fetch the page: bounded, and address-checked on every hop.
     const page = await fetchArticle(url);
+
+    // 5. Extract its text.
     const article = extractArticle(page.html);
     if (article.text.length < MIN_TEXT_CHARS) {
       throw new UserError(
@@ -74,14 +72,14 @@ export async function POST(request: Request) {
       );
     }
 
-    // 4. One model call, on the server.
+    // 6. Summarize: one model call, on the server.
     const result = await summarize(
       article.title,
       article.text.slice(0, MAX_MODEL_CHARS),
       dominantScript(article.text),
     );
 
-    // 5. Save. The unique index on url settles a race between two identical requests.
+    // 7. Save. The unique index on url settles a race between two identical requests.
     const inserted = await supabase
       .from("summaries")
       .insert({ url: url.href, title: article.title || null, summary: result.summary, model: MODEL })
@@ -96,6 +94,7 @@ export async function POST(request: Request) {
           .eq("url", url.href)
           .single<SummaryRow>();
         if (winner.error) throw winner.error;
+        log("info", "cache_hit", { requestId, host, ms: Date.now() - started, raced: true });
         return NextResponse.json({ summary: winner.data, cached: true });
       }
       throw inserted.error;
@@ -138,7 +137,7 @@ export async function POST(request: Request) {
       requestId,
       host,
       ms,
-      message: error instanceof Error ? error.message : String(error),
+      message: describeError(error),
     });
     return NextResponse.json(
       { error: `Something went wrong on our side (reference ${requestId}).`, code: "internal" },
